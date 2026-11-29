@@ -349,10 +349,8 @@ body.dark .export-input{background:#202020;color:#d4cec8;border-color:#3a3a3a;}
   </div>
 </div>
 
-  </div>
   <div id="aiLoading" style="display:none;text-align:center;font-size:.8rem;color:var(--muted);padding:8px;">⏳ กำลังคำนวณ...</div>
   <div id="aiResults"></div>
-</div>
 
 <!-- EXPORT / IMPORT (ทุกโหมด export ได้ / import เฉพาะเล่นสูตร + วางหมากเอง) -->
 <div class="panel" id="ioPanel">
@@ -414,6 +412,10 @@ let lastMoveSquares=[],capturedSquares=[];
 
 /* jump chain state */
 let chainPiece=null;
+
+/* hop animation state (โหมดเล่นสูตร: กินต่อเนื่องโชว์ทีละก้าว) */
+let animTimer=null;   // setTimeout ของก้าวถัดไปในตาที่กำลังโชว์
+let animHop=null;     // null = แสดงตาล่าสุดครบ | n = แสดงแค่ n ก้าวแรกของตาล่าสุด
 
 /* ══════════════════════════════════════
    OPTION HANDLERS
@@ -999,27 +1001,72 @@ function continueMoves(){
   render();
 }
 
-function sliderMove(v){step=parseInt(v);render();}
+/* ลากสไลเดอร์ = กระโดดไปตานั้นทันที (ไม่โชว์ทีละก้าว) และหยุด Play */
+function sliderMove(v){stop();step=parseInt(v);render();}
 function togglePlay(){
   let btn=document.getElementById("rPlay");
   if(timer){stop();}
   else{play();if(btn)btn.innerText="⏸ Pause";}
 }
+
+/* ── กินต่อเนื่อง: โชว์ทีละก้าว ──
+   "30x23x14x7" = 3 ก้าว → แสดง 30→23, 23→14, 14→7 ทีละจังหวะ
+   step ยังนับเป็น "ตา" เหมือนเดิม (slider / ตาเทพ / export ไม่เปลี่ยน) */
+function hopCount(i){
+  let e=data.moves[i];
+  if(!e) return 0;
+  let ms=String(e.move!==undefined?e.move:e);
+  return ms.includes("x")?ms.split("x").length-1:1;
+}
+function hopDelay(){return Math.max(150,Math.min(500,Math.round(speed*0.6)));}
+
+/* ยกเลิกการโชว์ทีละก้าวที่ค้างอยู่ แล้วแสดงตานั้นแบบครบ */
+function finishAnim(){
+  if(animTimer){clearTimeout(animTimer);animTimer=null;}
+  if(animHop!==null){
+    animHop=null;
+    if(mode==="replay") render();
+  }
+}
+
+/* เดินหน้า 1 ตา — ถ้าเป็นกินต่อเนื่องจะโชว์ทีละก้าว แล้วค่อยเรียก onDone */
+function advance(onDone){
+  finishAnim();
+  if(step>=data.moves.length){if(onDone)onDone(false);return;}
+  step++;
+  let n=hopCount(step-1);
+  if(n<=1){render();if(onDone)onDone(true);return;}
+  animHop=1;render();
+  let tick=()=>{
+    animTimer=null;
+    if(mode!=="replay"){animHop=null;return;}
+    animHop++;
+    if(animHop>=n){animHop=null;render();if(onDone)onDone(true);return;}
+    render();
+    animTimer=setTimeout(tick,hopDelay());
+  };
+  animTimer=setTimeout(tick,hopDelay());
+}
+
+/* Play ใช้ setTimeout ต่อกันทีละตา (แทน setInterval) เพื่อรอให้กินต่อเนื่องโชว์ครบก่อนไปตาถัดไป */
 function play(){
   if(timer)return;
-  timer=setInterval(()=>{
-    if(step<data.moves.length){step++;render();}
-    else{stop();}
-  },speed);
+  let loop=()=>{
+    if(!timer)return;
+    if(step>=data.moves.length){stop();return;}
+    advance(()=>{if(timer) timer=setTimeout(loop,speed);});
+  };
+  timer=setTimeout(loop,speed);
 }
 function stop(){
-  clearInterval(timer);timer=null;
-  let pb=document.getElementById("rPlay")||document.getElementById("playBtn");
+  if(timer){clearTimeout(timer);timer=null;}
+  finishAnim();
+  let pb=document.getElementById("rPlay");
   if(pb&&!pb.disabled)pb.innerText="▶ Play";
 }
 function resetToStart(){stop();step=0;render();}
-function next(){if(step<data.moves.length){step++;render();}}
-function prev(){if(step>0){step--;render();}}
+function next(){stop();advance();}
+function prev(){stop();if(step>0){step--;render();}}
 
 /* ── SPEED CONTROL ── */
 const speedMap={1:1800,2:1100,3:700,4:380,5:160};
@@ -1029,8 +1076,7 @@ function setSpeed(v){
   speed=speedMap[v]||700;
   let lbl=document.getElementById("speedVal");
   if(lbl) lbl.innerText=speedLabel[v]||"กลาง";
-  // ถ้ากำลัง play อยู่ให้ restart ด้วย speed ใหม่
-  if(timer){ stop(); play(); document.getElementById("rPlay").innerText="⏸ Pause"; }
+  // play อ่านค่า speed ใหม่เองในตาถัดไป ไม่ต้อง restart (restart จะตัดการโชว์ทีละก้าวกลางคัน)
 }
 
 /* ── PREVIEW +/- ── */
@@ -1046,6 +1092,7 @@ function changePreviewSteps(delta){
 function highlightNextMove(){
   document.querySelectorAll(".sq-next-from").forEach(e=>e.classList.remove("sq-next-from"));
   if(mode!=="replay"||step>=data.moves.length) return;
+  if(animHop!==null) return; // ระหว่างโชว์ทีละก้าว ยังไม่บอกตาถัดไป
   let entry=data.moves[step];
   if(!entry) return;
   let moveStr=entry.move||entry;
@@ -1071,6 +1118,7 @@ function clearMoves(){
 /* ══════════════════════════════════════
    REPLAY BUILD POSITION
    Supports multi-jump notation: "25x18x11"
+   partialHops: ถ้าระบุ จะเดินตาสุดท้ายแค่ partialHops ก้าว (ใช้โชว์ทีละก้าว)
 ══════════════════════════════════════ */
 function squaresInPath(from,to){
   let [r1,c1]=RC[from],[r2,c2]=RC[to];
@@ -1080,7 +1128,7 @@ function squaresInPath(from,to){
   return sqs;
 }
 
-function buildPosition(upTo){
+function buildPosition(upTo, partialHops){
   let white=data.start.white.map(p=>({...p,color:"white"}));
   let black=data.start.black.map(p=>({...p,color:"black"}));
   lastMoveSquares=[];capturedSquares=[];
@@ -1098,22 +1146,29 @@ function buildPosition(upTo){
     let piece=arr.find(p=>p.square===squares[0]);
     if(!piece) continue;
 
-    if(i===upTo-1) lastMoveSquares=[squares[0],squares[squares.length-1]];
+    let isLast=(i===upTo-1);
+    let totalHops=squares.length-1;
+    let hops=totalHops;
+    if(isLast && partialHops!==null && partialHops!==undefined) hops=Math.max(0,Math.min(totalHops,partialHops));
 
-    for(let s=0;s<squares.length-1;s++){
+    if(isLast) lastMoveSquares=[squares[0],squares[hops]];
+
+    for(let s=0;s<hops;s++){
       let from=squares[s],to=squares[s+1];
       piece.square=to;
       if(isCapture){
         let path=squaresInPath(from,to);
         path.forEach(ps=>{
           let idx=enemy.findIndex(p=>p.square===ps);
-          if(idx>-1){if(i===upTo-1) capturedSquares.push(ps);enemy.splice(idx,1);}
+          if(idx>-1){if(isLast) capturedSquares.push(ps);enemy.splice(idx,1);}
         });
       }
     }
-    // promote — black: reach sq 1-4, white: reach sq 29-32
-    if(piece.color==="black"&&piece.square<=4) piece.king=true;
-    if(piece.color==="white"&&piece.square>=29) piece.king=true;
+    // promote เมื่อเดินครบตาแล้วเท่านั้น — black: reach sq 1-4, white: reach sq 29-32
+    if(hops===totalHops){
+      if(piece.color==="black"&&piece.square<=4) piece.king=true;
+      if(piece.color==="white"&&piece.square>=29) piece.king=true;
+    }
   }
   return [...white,...black];
 }
@@ -1128,12 +1183,13 @@ function render(){
     setStatus("คลิกช่องมืดเพื่อวางหมาก • คลิกซ้ำ = King • คลิกซ้ำอีก = ลบ");
     return;
   }
-  let pos=buildPosition(step);
+  let pos=buildPosition(step, animHop);
   lastMoveSquares.forEach(s=>markSquare(s,"sq-last"));
   capturedSquares.forEach(s=>markSquare(s,"sq-cap"));
   drawPieces(pos);
   let entry=data.moves[step-1];
   let ms=entry?((entry.color?entry.color+" ":"")+(entry.move||entry)):"";
+  if(entry && animHop!==null) ms+=" ("+animHop+"/"+hopCount(step-1)+")";
   document.getElementById("moveInfo").innerText=step>0?ms:"Start Position";
 
   document.getElementById("slider").value=step;
@@ -1619,6 +1675,7 @@ function viewerMain(D){
   const speedLabel={1:"ช้ามาก",2:"ช้า",3:"กลาง",4:"เร็ว",5:"เร็วมาก"};
   let blackBottom=D.blackBottom!==false;
   let step=0,timer=null,speed=700,cell=40,size=320;
+  let animTimer=null,animHop=null;
   let previewOn=true,previewSteps=D.previewSteps||3,showArrows=true;
 
   $("ttl").textContent=D.title||"สูตรหมากฮอสไทย";
@@ -1672,7 +1729,7 @@ function viewerMain(D){
     while(r!==b[0]||c!==b[1]){const s=sqAt(r,c);if(s)out.push(s);r+=dr;c+=dc;}
     return out;
   }
-  function build(upTo){
+  function build(upTo,partial){
     const white=(D.start.white||[]).map(p=>({square:p.square,king:!!p.king,color:"white"}));
     const black=(D.start.black||[]).map(p=>({square:p.square,king:!!p.king,color:"black"}));
     let last=[],caps=[];
@@ -1684,19 +1741,25 @@ function viewerMain(D){
       const enemy=arr===white?black:white;
       const piece=arr.find(p=>p.square===sqs[0]);
       if(!piece)continue;
-      if(i===upTo-1)last=[sqs[0],sqs[sqs.length-1]];
-      for(let s=0;s<sqs.length-1;s++){
+      const isLast=i===upTo-1;
+      const total=sqs.length-1;
+      let hops=total;
+      if(isLast&&partial!==null&&partial!==undefined)hops=Math.max(0,Math.min(total,partial));
+      if(isLast)last=[sqs[0],sqs[hops]];
+      for(let s=0;s<hops;s++){
         const from=sqs[s],to=sqs[s+1];
         piece.square=to;
         if(isCap){
           between(from,to).forEach(ps=>{
             const k=enemy.findIndex(p=>p.square===ps);
-            if(k>-1){if(i===upTo-1)caps.push(ps);enemy.splice(k,1);}
+            if(k>-1){if(isLast)caps.push(ps);enemy.splice(k,1);}
           });
         }
       }
-      if(piece.color==="black"&&piece.square<=4)piece.king=true;
-      if(piece.color==="white"&&piece.square>=29)piece.king=true;
+      if(hops===total){
+        if(piece.color==="black"&&piece.square<=4)piece.king=true;
+        if(piece.color==="white"&&piece.square>=29)piece.king=true;
+      }
     }
     return {pieces:white.concat(black),last:last,caps:caps};
   }
@@ -1775,10 +1838,16 @@ function viewerMain(D){
     drawPreview();
   }
 
+  function hopCount(i){
+    if(!moves[i])return 0;
+    const ms=String(moves[i].move);
+    return ms.indexOf("x")>-1?ms.split("x").length-1:1;
+  }
+
   function render(){
     board.querySelectorAll(".pc").forEach(e=>e.remove());
     Object.keys(posEl).forEach(k=>posEl[k].classList.remove("sq-last","sq-cap","sq-next"));
-    const r=build(step);
+    const r=build(step,animHop);
     r.last.forEach(s=>{if(posEl[s])posEl[s].classList.add("sq-last");});
     r.caps.forEach(s=>{if(posEl[s])posEl[s].classList.add("sq-cap");});
     r.pieces.forEach(p=>{
@@ -1787,26 +1856,60 @@ function viewerMain(D){
       d.className="pc "+(p.color==="white"?"wp":"bp")+(p.king?" king":"");
       el.appendChild(d);
     });
-    if(step<moves.length){
+    if(step<moves.length&&animHop===null){
       const ms=String(moves[step].move);
       const f=parseInt(ms.indexOf("x")>-1?ms.split("x")[0]:ms.split("-")[0]);
       if(f&&posEl[f])posEl[f].classList.add("sq-next");
     }
     const e=moves[step-1];
-    $("info").textContent=step>0?((e.color?e.color+" ":"")+e.move):"Start Position";
+    let info=step>0?((e.color?e.color+" ":"")+e.move):"Start Position";
+    if(step>0&&animHop!==null)info+=" ("+animHop+"/"+hopCount(step-1)+")";
+    $("info").textContent=info;
     $("slider").value=step;
     $("stepLabel").textContent=step+" / "+moves.length;
     drawOverlay();
   }
 
-  function stop(){clearInterval(timer);timer=null;$("bPlay").textContent="▶ Play";}
+  /* กินต่อเนื่อง: โชว์ทีละก้าว */
+  function hopDelay(){return Math.max(150,Math.min(500,Math.round(speed*0.6)));}
+  function finishAnim(){
+    if(animTimer){clearTimeout(animTimer);animTimer=null;}
+    if(animHop!==null){animHop=null;render();}
+  }
+  function advance(onDone){
+    finishAnim();
+    if(step>=moves.length){if(onDone)onDone(false);return;}
+    step++;
+    const n=hopCount(step-1);
+    if(n<=1){render();if(onDone)onDone(true);return;}
+    animHop=1;render();
+    const tick=()=>{
+      animTimer=null;
+      animHop++;
+      if(animHop>=n){animHop=null;render();if(onDone)onDone(true);return;}
+      render();
+      animTimer=setTimeout(tick,hopDelay());
+    };
+    animTimer=setTimeout(tick,hopDelay());
+  }
+
+  function stop(){
+    if(timer){clearTimeout(timer);timer=null;}
+    finishAnim();
+    $("bPlay").textContent="▶ Play";
+  }
   function play(){
     if(timer)return;
     if(step>=moves.length){step=0;render();}
     $("bPlay").textContent="⏸ Pause";
-    timer=setInterval(()=>{if(step<moves.length){step++;render();}else{stop();}},speed);
+    const loop=()=>{
+      if(!timer)return;
+      if(step>=moves.length){stop();return;}
+      advance(()=>{if(timer)timer=setTimeout(loop,speed);});
+    };
+    timer=setTimeout(loop,speed);
   }
-  function next(){if(step<moves.length){step++;render();}}
+  function next(){advance();}
   function prev(){if(step>0){step--;render();}}
 
   $("bPlay").onclick=()=>{timer?stop():play();};
@@ -1819,7 +1922,6 @@ function viewerMain(D){
     const v=parseInt(this.value);
     speed=speedMap[v]||700;
     $("speedVal").textContent=speedLabel[v]||"กลาง";
-    if(timer){stop();play();}
   };
   $("bFlip").onclick=()=>{blackBottom=!blackBottom;drawBoard();render();};
   $("bArr").onclick=function(){showArrows=!showArrows;this.classList.toggle("on",showArrows);drawOverlay();};
@@ -2093,7 +2195,7 @@ function normalizeImport(obj){
 }
 
 function extractImportObject(text){
-  let t=String(text).replace(/^﻿/,"").trim();
+  let t=String(text).replace(/^\uFEFF/,"").trim();
   if(t.charAt(0)==="{") return JSON.parse(t);                         // ไฟล์ .json
   let doc=new DOMParser().parseFromString(t,"text/html");             // ไฟล์ .html ที่ export (ไม่รันสคริปต์)
   let el=doc.getElementById("hosData");
