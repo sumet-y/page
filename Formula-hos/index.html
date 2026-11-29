@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172b4d">
+<title>Formula Library</title>
+<style>
+:root{--navy:#172b4d;--blue:#2563eb;--bg:#f4f6fa;--line:#e5eaf1;--muted:#64748b;--text:#1e293b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--navy);color:#fff;padding:25px 18px}
+.header-inner,.main{max-width:1050px;margin:auto}
+header h1{font-size:23px;margin:0 0 5px}
+header p{margin:0;color:#cbd5e1;font-size:13px}
+.main{padding:22px 16px 45px}
+.toolbar{display:flex;gap:10px;margin-bottom:15px}
+.search{width:100%;min-width:0;border:1px solid #d8e0ea;border-radius:10px;padding:13px 14px;font-size:15px;background:white;outline:none}
+.search:focus{border-color:var(--blue);box-shadow:0 0 0 3px #2563eb18}
+.summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin:0 2px 17px}
+.section-title{font-size:15px;font-weight:700;margin:20px 2px 11px}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.group{border:1px solid var(--line);background:white;border-radius:12px;padding:15px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:78px;color:var(--text)}
+.group:hover,.group.active{border-color:#93b4f8;background:#f3f7ff}
+.folder-icon{font-size:27px}
+.group-name{font-weight:650;overflow-wrap:anywhere}
+.group-count{font-size:12px;color:var(--muted);margin-top:3px}
+.list{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.file{display:flex;align-items:center;gap:12px;padding:13px 15px;border-bottom:1px solid #edf0f4;text-decoration:none;color:inherit}
+.file:last-child{border-bottom:0}
+.file:hover{background:#f7faff}
+.file-icon{font-size:23px;flex:0 0 30px;text-align:center}
+.file-info{min-width:0;flex:1}
+.file-name{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.file-path{font-size:11px;color:#94a3b8;margin-top:3px;overflow-wrap:anywhere}
+.open{font-size:12px;color:var(--blue);font-weight:650;white-space:nowrap}
+.empty,.loading,.error{padding:25px;text-align:center;color:var(--muted);font-size:14px}
+.error{color:#b91c1c}
+.breadcrumb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:22px 2px 10px;font-size:14px}
+.breadcrumb button{border:0;background:none;color:var(--blue);padding:0;font:inherit;cursor:pointer}
+.breadcrumb strong{font-weight:700}
+.refresh{border:1px solid var(--line);background:white;border-radius:9px;padding:10px 13px;cursor:pointer;color:var(--text);white-space:nowrap}
+.note{font-size:12px;color:#94a3b8;margin:14px 2px}
+@media(max-width:560px){header{padding:21px 16px}.main{padding:17px 12px 35px}.groups{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.group{padding:12px;min-height:72px}.toolbar{gap:7px}.refresh{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <h1>📚 Formula Library</h1>
+    <p>คลังสูตรและไฟล์ HTML แยกตามหมวดหมู่</p>
+  </div>
+</header>
+
+<main class="main">
+  <div class="toolbar">
+    <input id="search" class="search" type="search" placeholder="🔎 ค้นหาชื่อไฟล์หรือชื่อโฟลเดอร์..." autocomplete="off">
+    <button class="refresh" id="refresh" type="button">↻ รีเฟรช</button>
+  </div>
+
+  <div class="summary">
+    <span id="total">กำลังโหลดรายการ...</span>
+    <span id="branch-label">Repository: sumet-y/page</span>
+  </div>
+
+  <section id="group-section">
+    <div class="section-title">โฟลเดอร์ / หมวดหมู่</div>
+    <div id="groups" class="groups"><div class="loading">กำลังอ่านข้อมูลจาก GitHub...</div></div>
+  </section>
+
+  <div class="breadcrumb" id="breadcrumb" hidden></div>
+  <div class="section-title" id="list-title">ไฟล์ HTML ทั้งหมด</div>
+  <section id="file-list" class="list"><div class="loading">กำลังโหลด...</div></section>
+  <p class="note">ระบบแสดงเฉพาะไฟล์ .html และ .htm ภายใน Formula-hos รวมถึงโฟลเดอร์ย่อย</p>
+</main>
+
+<script>
+(() => {
+  // ตั้งค่าตาม Repository ปัจจุบัน
+  const OWNER = "sumet-y";
+  const REPO = "page";
+  const BRANCH = "main";
+  const ROOT = "Formula-hos";
+
+  const $ = id => document.getElementById(id);
+  let htmlFiles = [];
+  let selectedFolder = null;
+
+  const encPath = path => path.split("/").map(encodeURIComponent).join("/");
+  const pagesUrl = path => `https://${OWNER}.github.io/${REPO}/${encPath(path)}`;
+
+  function folderOf(path) {
+    const relative = path.slice(ROOT.length + 1);
+    const parts = relative.split("/");
+    return parts.length > 1 ? parts.slice(0, -1).join("/") : "";
+  }
+
+  function displayFolder(folder) {
+    return folder ? folder.split("/").join(" / ") : "ไฟล์ในโฟลเดอร์หลัก";
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, c => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    }[c]));
+  }
+
+  async function loadFiles() {
+    $("groups").innerHTML = '<div class="loading">กำลังอ่านข้อมูลจาก GitHub...</div>';
+    $("file-list").innerHTML = '<div class="loading">กำลังโหลด...</div>';
+    $("total").textContent = "กำลังโหลดรายการ...";
+    selectedFolder = null;
+
+    const api = `https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH}?recursive=1`;
+
+    try {
+      const response = await fetch(api, {
+        headers: { "Accept": "application/vnd.github+json" }
+      });
+      if (!response.ok) {
+        if (response.status === 403 || response.status === 429) {
+          throw new Error("GitHub API จำกัดจำนวนการเรียกชั่วคราว กรุณารอสักครู่แล้วกดรีเฟรช");
+        }
+        throw new Error(`GitHub API ตอบกลับ ${response.status} กรุณาตรวจสอบ Repository และ Branch`);
+      }
+
+      const data = await response.json();
+      if (data.truncated) throw new Error("Repository มีรายการไฟล์จำนวนมากเกินกว่าที่ API ส่งกลับได้");
+
+      htmlFiles = (data.tree || [])
+        .filter(item =>
+          item.type === "blob" &&
+          item.path.startsWith(ROOT + "/") &&
+          /\.(html?|HTML?)$/.test(item.path) &&
+          item.path !== `${ROOT}/index.html`
+        )
+        .map(item => ({
+          path: item.path,
+          name: item.path.split("/").pop(),
+          folder: folderOf(item.path)
+        }))
+        .sort((a,b) => a.path.localeCompare(b.path, "th"));
+
+      $("total").textContent = `พบ ${htmlFiles.length} ไฟล์ HTML`;
+      render();
+    } catch (error) {
+      $("total").textContent = "โหลดข้อมูลไม่สำเร็จ";
+      $("groups").innerHTML = `<div class="error">${escapeHtml(error.message)}</div>`;
+      $("file-list").innerHTML = '<div class="empty">ไม่สามารถแสดงรายการไฟล์ได้</div>';
+    }
+  }
+
+  function render() {
+    const query = $("search").value.trim().toLocaleLowerCase("th");
+    const matched = htmlFiles.filter(file =>
+      `${file.name} ${file.folder} ${file.path}`.toLocaleLowerCase("th").includes(query)
+    );
+
+    // สร้างหมวดหมู่จากโฟลเดอร์ชั้นแรกใต้ Formula-hos
+    const folderMap = new Map();
+    matched.forEach(file => {
+      if (!file.folder) return;
+      const firstFolder = file.folder.split("/")[0];
+      folderMap.set(firstFolder, (folderMap.get(firstFolder) || 0) + 1);
+    });
+
+    const folders = [...folderMap.entries()].sort((a,b) => a[0].localeCompare(b[0], "th"));
+    $("groups").innerHTML = folders.length
+      ? folders.map(([name,count]) => `
+          <button class="group ${selectedFolder === name ? "active" : ""}" data-folder="${escapeHtml(name)}">
+            <span class="folder-icon">📁</span>
+            <span><div class="group-name">${escapeHtml(name)}</div>
+            <div class="group-count">${count} ไฟล์ HTML</div></span>
+          </button>`).join("")
+      : '<div class="empty">ยังไม่มีโฟลเดอร์ที่มีไฟล์ HTML</div>';
+
+    $("groups").querySelectorAll("[data-folder]").forEach(button => {
+      button.addEventListener("click", () => {
+        selectedFolder = selectedFolder === button.dataset.folder ? null : button.dataset.folder;
+        render();
+      });
+    });
+
+    const visible = matched.filter(file => {
+      if (!selectedFolder) return true;
+      return file.folder === selectedFolder || file.folder.startsWith(selectedFolder + "/");
+    });
+
+    $("group-section").hidden = Boolean(query);
+    $("breadcrumb").hidden = !selectedFolder;
+    $("breadcrumb").innerHTML = selectedFolder
+      ? `<button type="button" id="all-files">ทุกหมวดหมู่</button><span>›</span><strong>${escapeHtml(selectedFolder)}</strong>`
+      : "";
+    if (selectedFolder) $("all-files").addEventListener("click", () => { selectedFolder = null; render(); });
+
+    $("list-title").textContent = selectedFolder
+      ? `ไฟล์ใน ${selectedFolder}`
+      : query ? "ผลการค้นหา" : "ไฟล์ HTML ทั้งหมด";
+
+    $("file-list").innerHTML = visible.length
+      ? visible.map(file => `
+          <a class="file" href="${pagesUrl(file.path)}" target="_blank" rel="noopener">
+            <span class="file-icon">🌐</span>
+            <span class="file-info">
+              <span class="file-name">${escapeHtml(file.name)}</span>
+              <span class="file-path">${escapeHtml(displayFolder(file.folder))}</span>
+            </span>
+            <span class="open">เปิด ↗</span>
+          </a>`).join("")
+      : '<div class="empty">ไม่พบไฟล์ HTML ในหมวดหมู่นี้</div>';
+
+    $("total").textContent = `พบ ${htmlFiles.length} ไฟล์ HTML · แสดง ${visible.length} ไฟล์`;
+  }
+
+  $("search").addEventListener("input", () => {
+    selectedFolder = null;
+    render();
+  });
+  $("refresh").addEventListener("click", loadFiles);
+  loadFiles();
+})();
+</script>
+</body>
+</html>
