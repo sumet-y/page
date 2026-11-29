@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>มาตรฐาน(ก่อน) vs สามเหลี่ยมสั่น(หลัง) เกม 4</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;outline:none;}
+html{overscroll-behavior:none;}
+body{font-family:'Sarabun',sans-serif;background:#f5f0e8;color:#2c1810;min-height:100vh;
+  padding-bottom:30px;touch-action:manipulation;-webkit-user-select:none;user-select:none;}
+body.dark{background:#1c1c1c;color:#d4cec8;}
+h1{font-size:1.05rem;text-align:center;padding:12px 14px 2px;font-weight:700;word-break:break-word;}
+.note{max-width:480px;margin:0 auto;padding:2px 16px 6px;font-size:.85rem;line-height:1.45;text-align:center;
+  white-space:pre-wrap;word-break:break-word;color:#6a5040;}
+.note:empty{display:none;}
+body.dark .note{color:#a89c90;}
+.info{display:block;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:.8rem;
+  color:#b8860b;min-height:1.4em;padding:2px 10px 6px;}
+.mono{font-family:'IBM Plex Mono',monospace;font-size:.75rem;}
+.bar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:6px 10px;}
+.btn{font-family:'Sarabun',sans-serif;font-size:.82rem;font-weight:700;padding:7px 14px;
+  border:1px solid #b0a898;border-radius:8px;cursor:pointer;background:#e0d8cc;color:#1a6090;
+  -webkit-appearance:none;}
+.btn.sm{padding:3px 9px;font-size:.85rem;}
+.btn.on{background:#c0392b;color:#fff;border-color:#c0392b;}
+body.dark .btn{background:#333;color:#5aaedf;border-color:#484848;}
+body.dark .btn.on{background:#906010;color:#fff;border-color:#906010;}
+.pvctl{display:inline-flex;align-items:center;gap:6px;}
+#boardWrap{display:flex;justify-content:center;padding:4px 0;}
+#stage{position:relative;}
+#board{display:grid;border:3px solid #8b5e3c;border-radius:3px;overflow:hidden;
+  box-shadow:0 4px 16px rgba(0,0,0,.25);box-sizing:content-box;}
+body.dark #board{border-color:#4a4a4a;}
+#arrowSvg{position:absolute;top:3px;left:3px;pointer-events:none;z-index:20;overflow:visible;}
+.sq{position:relative;}
+.sq.lt{background:#f0d9b5;}
+.sq.dk{background:#b58863;}
+body.dark .sq.lt{background:#3d3730;}
+body.dark .sq.dk{background:#252018;}
+.num{position:absolute;top:2px;right:3px;font-size:9px;font-family:'IBM Plex Mono',monospace;
+  pointer-events:none;font-weight:700;z-index:1;}
+.lt .num{color:rgba(139,90,43,.5);}
+.dk .num{color:rgba(0,0,0,.55);}
+body.dark .lt .num{color:rgba(220,195,140,.7);}
+body.dark .dk .num{color:rgba(255,220,160,.85);}
+.pc{width:76%;height:76%;border-radius:50%;position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);z-index:2;pointer-events:none;}
+.wp{background:radial-gradient(circle at 38% 30%,#ffffff 0%,#f8f0d8 35%,#d4aa60 80%,#b88a30 100%);
+  border:3px solid #7a5c28;
+  box-shadow:0 4px 10px rgba(0,0,0,.6),inset 0 3px 6px rgba(255,255,255,1),inset 0 -2px 4px rgba(100,60,0,.3);}
+.bp{background:radial-gradient(circle at 35% 30%,#4a4a4a 0%,#1a1a1a 45%,#050505 100%);
+  border:3px solid #888888;
+  box-shadow:0 4px 10px rgba(0,0,0,.8),inset 0 2px 4px rgba(180,180,180,.2),inset 0 -2px 4px rgba(0,0,0,.7);}
+.king::after{content:"♛";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:130%;color:#f5c842;text-shadow:0 0 6px rgba(0,0,0,1),0 1px 4px rgba(0,0,0,1);pointer-events:none;}
+.sq-last{outline:3px solid #27ae60;outline-offset:-3px;}
+.sq-cap{outline:3px solid #c0392b;outline-offset:-3px;}
+.sq-next{outline:3px solid #f5c842;outline-offset:-3px;animation:pulseNext 1s ease-in-out infinite;}
+@keyframes pulseNext{0%,100%{outline-color:#f5c842;}50%{outline-color:#ff8c00;}}
+.sl{display:flex;align-items:center;gap:10px;padding:6px 16px;max-width:520px;margin:0 auto;}
+.sl input{flex:1;accent-color:#c0392b;}
+#stepLabel{font-family:'IBM Plex Mono',monospace;font-size:.75rem;min-width:55px;text-align:right;color:#8a7060;}
+body.dark #stepLabel{color:#7a7470;}
+</style>
+</head>
+<body>
+
+<h1 id="ttl"></h1>
+<p class="note" id="note"></p>
+<span class="info" id="info"></span>
+<div id="boardWrap"><div id="stage">
+  <div id="board"></div>
+  <svg id="arrowSvg" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrowhead-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#e02020" opacity="0.92"/></marker>
+      <marker id="arrowhead-green" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#20c020" opacity="0.92"/></marker>
+      <marker id="arrowhead-yellow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#e6c000" opacity="0.92"/></marker>
+    </defs>
+  </svg>
+</div></div>
+<div class="bar">
+  <button class="btn" id="bReset">↺ Reset</button>
+  <button class="btn" id="bPrev">◀ Prev</button>
+  <button class="btn" id="bPlay">▶ Play</button>
+  <button class="btn" id="bNext">Next ▶</button>
+  <button class="btn" id="bStop">■ Stop</button>
+</div>
+<div class="sl"><input id="slider" type="range" min="0" max="0" value="0"><span id="stepLabel">0 / 0</span></div>
+<div class="bar">
+  <span>🐢</span><input id="speed" type="range" min="1" max="5" value="3" style="width:90px;accent-color:#c0392b;"><span>🐇</span>
+  <span id="speedVal" class="mono" style="min-width:44px;">กลาง</span>
+</div>
+<div class="bar">
+  <button class="btn" id="bFlip">🔄 หมุนกระดาน</button>
+  <button class="btn on" id="bArr">➡ ลูกศร</button>
+  <button class="btn on" id="bPv">👁 ตาเทพ</button>
+  <span id="pvCtl" class="pvctl"><button class="btn sm" id="pvM">−</button><span id="pvN" class="mono">3</span><button class="btn sm" id="pvP">+</button></span>
+  <button class="btn" id="bDark">🌙 กลางคืน</button>
+</div>
+<script type="application/json" id="hosData">{"format":"thai-checkers","version":1,"title":"มาตรฐาน(ก่อน) vs สามเหลี่ยมสั่น(หลัง) เกม 4","note":"","blackBottom":true,"dark":false,"previewSteps":3,"start":{"white":[{"square":1,"king":false},{"square":2,"king":false},{"square":3,"king":false},{"square":4,"king":false},{"square":5,"king":false},{"square":6,"king":false},{"square":7,"king":false},{"square":8,"king":false}],"black":[{"square":25,"king":false},{"square":26,"king":false},{"square":27,"king":false},{"square":28,"king":false},{"square":29,"king":false},{"square":30,"king":false},{"square":31,"king":false},{"square":32,"king":false}]},"moves":[{"color":"black","move":"25-22"},{"color":"white","move":"8-11"},{"color":"black","move":"22-18"},{"color":"white","move":"4-8"},{"color":"black","move":"29-25"},{"color":"white","move":"7-10"},{"color":"black","move":"25-22"},{"color":"white","move":"5-9"},{"color":"black","move":"26-23"},{"color":"white","move":"2-7"},{"color":"black","move":"28-24"},{"color":"white","move":"8-12"},{"color":"black","move":"24-20"},{"color":"white","move":"9-13"},{"color":"black","move":"32-28"},{"color":"white","move":"6-9"},{"color":"black","move":"27-24"},{"color":"white","move":"1-5"},{"color":"black","move":"24-19"},{"color":"white","move":"9-14"},{"color":"black","move":"18x9"},{"color":"white","move":"5x14"},{"color":"black","move":"22-18"},{"color":"white","move":"14-17"},{"color":"black","move":"18-14"},{"color":"white","move":"17-22"},{"color":"black","move":"14-9"},{"color":"white","move":"13-17"},{"color":"black","move":"9-6"},{"color":"white","move":"17-21"},{"color":"black","move":"6-1"},{"color":"white","move":"10-14"},{"color":"black","move":"1-5"},{"color":"white","move":"14-17"},{"color":"black","move":"5-18"}],"arrows":[]}</script>
+<script>
+(function viewerMain(D){
+  const RC={
+    1:[0,1],2:[0,3],3:[0,5],4:[0,7],
+    5:[1,0],6:[1,2],7:[1,4],8:[1,6],
+    9:[2,1],10:[2,3],11:[2,5],12:[2,7],
+    13:[3,0],14:[3,2],15:[3,4],16:[3,6],
+    17:[4,1],18:[4,3],19:[4,5],20:[4,7],
+    21:[5,0],22:[5,2],23:[5,4],24:[5,6],
+    25:[6,1],26:[6,3],27:[6,5],28:[6,7],
+    29:[7,0],30:[7,2],31:[7,4],32:[7,6]
+  };
+  function sqAt(r,c){for(const k in RC)if(RC[k][0]===r&&RC[k][1]===c)return +k;return null;}
+  const $=id=>document.getElementById(id);
+  const NS="http://www.w3.org/2000/svg";
+  const moves=D.moves||[];
+  const arrows=D.arrows||[];
+  const board=$("board"), svg=$("arrowSvg"), stage=$("stage");
+  const posEl={}, vpos={};
+  const speedMap={1:1800,2:1100,3:700,4:380,5:160};
+  const speedLabel={1:"ช้ามาก",2:"ช้า",3:"กลาง",4:"เร็ว",5:"เร็วมาก"};
+  let blackBottom=D.blackBottom!==false;
+  let step=0,timer=null,speed=700,cell=40,size=320;
+  let animTimer=null,animHop=null;
+  let previewOn=true,previewSteps=D.previewSteps||3,showArrows=true;
+
+  $("ttl").textContent=D.title||"สูตรหมากฮอสไทย";
+  $("note").textContent=D.note||"";
+  if(D.dark)document.body.classList.add("dark");
+  $("slider").max=moves.length;
+  $("pvN").textContent=previewSteps;
+  if(!arrows.length)$("bArr").style.display="none";
+
+  function drawBoard(){
+    board.innerHTML="";
+    const nums=[];for(let i=1;i<=32;i++)nums.push(i);
+    if(!blackBottom)nums.reverse();
+    let idx=0;
+    for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+      const sq=document.createElement("div");
+      const dk=(r+c)%2===1;
+      sq.className="sq "+(dk?"dk":"lt");
+      if(dk){
+        const pos=nums[idx++];
+        const n=document.createElement("div");
+        n.className="num";n.textContent=pos;
+        sq.appendChild(n);
+        vpos[pos]=[r,c];posEl[pos]=sq;
+      }
+      board.appendChild(sq);
+    }
+  }
+  function center(sq){
+    const v=vpos[sq];
+    return v?[(v[1]+0.5)*cell,(v[0]+0.5)*cell]:null;
+  }
+  function resize(){
+    let avail=Math.min(window.innerWidth-24,480);
+    if(avail<80)avail=80;
+    cell=Math.floor(avail/8);size=cell*8;
+    board.style.width=size+"px";board.style.height=size+"px";
+    board.style.gridTemplateColumns="repeat(8,"+cell+"px)";
+    board.style.gridTemplateRows="repeat(8,"+cell+"px)";
+    stage.style.width=(size+6)+"px";stage.style.height=(size+6)+"px";
+    svg.style.width=size+"px";svg.style.height=size+"px";
+    svg.setAttribute("width",size);svg.setAttribute("height",size);
+    render();
+  }
+
+  function between(from,to){
+    const a=RC[from],b=RC[to];
+    if(!a||!b)return [];
+    const dr=Math.sign(b[0]-a[0]),dc=Math.sign(b[1]-a[1]);
+    const out=[];let r=a[0]+dr,c=a[1]+dc;
+    while(r!==b[0]||c!==b[1]){const s=sqAt(r,c);if(s)out.push(s);r+=dr;c+=dc;}
+    return out;
+  }
+  function build(upTo,partial){
+    const white=(D.start.white||[]).map(p=>({square:p.square,king:!!p.king,color:"white"}));
+    const black=(D.start.black||[]).map(p=>({square:p.square,king:!!p.king,color:"black"}));
+    let last=[],caps=[];
+    for(let i=0;i<upTo;i++){
+      const ms=String(moves[i].move);
+      const isCap=ms.indexOf("x")>-1;
+      const sqs=(isCap?ms.split("x"):ms.split("-")).map(Number);
+      const arr=white.find(p=>p.square===sqs[0])?white:black;
+      const enemy=arr===white?black:white;
+      const piece=arr.find(p=>p.square===sqs[0]);
+      if(!piece)continue;
+      const isLast=i===upTo-1;
+      const total=sqs.length-1;
+      let hops=total;
+      if(isLast&&partial!==null&&partial!==undefined)hops=Math.max(0,Math.min(total,partial));
+      if(isLast)last=[sqs[0],sqs[hops]];
+      for(let s=0;s<hops;s++){
+        const from=sqs[s],to=sqs[s+1];
+        piece.square=to;
+        if(isCap){
+          between(from,to).forEach(ps=>{
+            const k=enemy.findIndex(p=>p.square===ps);
+            if(k>-1){if(isLast)caps.push(ps);enemy.splice(k,1);}
+          });
+        }
+      }
+      if(hops===total){
+        if(piece.color==="black"&&piece.square<=4)piece.king=true;
+        if(piece.color==="white"&&piece.square>=29)piece.king=true;
+      }
+    }
+    return {pieces:white.concat(black),last:last,caps:caps};
+  }
+
+  function arrowLine(x1,y1,x2,y2,color){
+    const dx=x2-x1,dy=y2-y1,len=Math.sqrt(dx*dx+dy*dy);
+    if(len<5)return;
+    const ux=dx/len,uy=dy/len;
+    const pad=len*0.18,padHead=len*0.12;
+    const clr=color==="green"?"#20c020":color==="yellow"?"#e6c000":"#e02020";
+    const mk=color==="green"?"arrowhead-green":color==="yellow"?"arrowhead-yellow":"arrowhead-red";
+    const l=document.createElementNS(NS,"line");
+    l.setAttribute("x1",x1+ux*pad);l.setAttribute("y1",y1+uy*pad);
+    l.setAttribute("x2",x2-ux*padHead);l.setAttribute("y2",y2-uy*padHead);
+    l.setAttribute("stroke",clr);l.setAttribute("stroke-width","4.5");
+    l.setAttribute("stroke-linecap","round");l.setAttribute("opacity","0.85");
+    l.setAttribute("marker-end","url(#"+mk+")");
+    l.setAttribute("class","ov");
+    svg.appendChild(l);
+  }
+
+  function drawPreview(){
+    if(!previewOn)return;
+    const half=cell*0.5;
+    const ops=[];
+    for(let i=0;i<previewSteps;i++)ops.push(Math.max(0.12,0.95-i*(0.80/Math.max(previewSteps-1,1))));
+    for(let i=0;i<previewSteps;i++){
+      const idx=step+i;
+      if(idx>=moves.length)break;
+      const ms=String(moves[idx].move);
+      const parts=ms.indexOf("x")>-1?ms.split("x"):ms.split("-");
+      if(parts.length<2)continue;
+      const fromSq=parseInt(parts[0]),nextSq=parseInt(parts[1]);
+      if(!fromSq||!nextSq||fromSq===nextSq)continue;
+      const fc=center(fromSq),nc=center(nextSq);
+      if(!fc||!nc)continue;
+      const dx=nc[0]-fc[0],dy=nc[1]-fc[1];
+      const len=Math.sqrt(dx*dx+dy*dy);
+      if(len<4)continue;
+      const ux=dx/len,uy=dy/len,op=ops[i];
+
+      const t=document.createElementNS(NS,"text");
+      t.setAttribute("x",fc[0]);t.setAttribute("y",fc[1]);
+      t.setAttribute("text-anchor","middle");t.setAttribute("dominant-baseline","central");
+      t.setAttribute("font-size",Math.round(cell*0.38));t.setAttribute("font-weight","700");
+      t.setAttribute("font-family","'IBM Plex Mono',monospace");
+      t.setAttribute("fill","#fff");t.setAttribute("stroke","#c0392b");
+      t.setAttribute("stroke-width","3");t.setAttribute("paint-order","stroke");
+      t.setAttribute("opacity",op);t.setAttribute("class","ov");
+      t.textContent=String(i+1);
+      svg.appendChild(t);
+
+      const triS=cell*0.22,margin=cell*0.04;
+      let mx,my,b1x,b1y,b2x,b2y;
+      if(ux>=0&&uy<=0){mx=fc[0]+half-margin;my=fc[1]-half+margin;b1x=mx-triS;b1y=my;b2x=mx;b2y=my+triS;}
+      else if(ux>=0&&uy>0){mx=fc[0]+half-margin;my=fc[1]+half-margin;b1x=mx-triS;b1y=my;b2x=mx;b2y=my-triS;}
+      else if(ux<0&&uy<=0){mx=fc[0]-half+margin;my=fc[1]-half+margin;b1x=mx+triS;b1y=my;b2x=mx;b2y=my+triS;}
+      else{mx=fc[0]-half+margin;my=fc[1]+half-margin;b1x=mx+triS;b1y=my;b2x=mx;b2y=my-triS;}
+      const tri=document.createElementNS(NS,"polygon");
+      tri.setAttribute("points",mx+","+my+" "+b1x+","+b1y+" "+b2x+","+b2y);
+      tri.setAttribute("fill","#fff");tri.setAttribute("stroke","#c0392b");
+      tri.setAttribute("stroke-width","1.5");tri.setAttribute("opacity",op);
+      tri.setAttribute("class","ov");
+      svg.appendChild(tri);
+    }
+  }
+
+  function drawOverlay(){
+    svg.querySelectorAll(".ov").forEach(e=>e.remove());
+    if(showArrows){
+      arrows.forEach(a=>{
+        const fc=center(a.from),tc=center(a.to);
+        if(fc&&tc)arrowLine(fc[0],fc[1],tc[0],tc[1],a.color||"red");
+      });
+    }
+    drawPreview();
+  }
+
+  function hopCount(i){
+    if(!moves[i])return 0;
+    const ms=String(moves[i].move);
+    return ms.indexOf("x")>-1?ms.split("x").length-1:1;
+  }
+
+  function render(){
+    board.querySelectorAll(".pc").forEach(e=>e.remove());
+    Object.keys(posEl).forEach(k=>posEl[k].classList.remove("sq-last","sq-cap","sq-next"));
+    const r=build(step,animHop);
+    r.last.forEach(s=>{if(posEl[s])posEl[s].classList.add("sq-last");});
+    r.caps.forEach(s=>{if(posEl[s])posEl[s].classList.add("sq-cap");});
+    r.pieces.forEach(p=>{
+      const el=posEl[p.square];if(!el)return;
+      const d=document.createElement("div");
+      d.className="pc "+(p.color==="white"?"wp":"bp")+(p.king?" king":"");
+      el.appendChild(d);
+    });
+    if(step<moves.length&&animHop===null){
+      const ms=String(moves[step].move);
+      const f=parseInt(ms.indexOf("x")>-1?ms.split("x")[0]:ms.split("-")[0]);
+      if(f&&posEl[f])posEl[f].classList.add("sq-next");
+    }
+    const e=moves[step-1];
+    let info=step>0?((e.color?e.color+" ":"")+e.move):"Start Position";
+    if(step>0&&animHop!==null)info+=" ("+animHop+"/"+hopCount(step-1)+")";
+    $("info").textContent=info;
+    $("slider").value=step;
+    $("stepLabel").textContent=step+" / "+moves.length;
+    drawOverlay();
+  }
+
+  /* กินต่อเนื่อง: โชว์ทีละก้าว */
+  function hopDelay(){return Math.max(150,Math.min(500,Math.round(speed*0.6)));}
+  function finishAnim(){
+    if(animTimer){clearTimeout(animTimer);animTimer=null;}
+    if(animHop!==null){animHop=null;render();}
+  }
+  function advance(onDone){
+    finishAnim();
+    if(step>=moves.length){if(onDone)onDone(false);return;}
+    step++;
+    const n=hopCount(step-1);
+    if(n<=1){render();if(onDone)onDone(true);return;}
+    animHop=1;render();
+    const tick=()=>{
+      animTimer=null;
+      animHop++;
+      if(animHop>=n){animHop=null;render();if(onDone)onDone(true);return;}
+      render();
+      animTimer=setTimeout(tick,hopDelay());
+    };
+    animTimer=setTimeout(tick,hopDelay());
+  }
+
+  function stop(){
+    if(timer){clearTimeout(timer);timer=null;}
+    finishAnim();
+    $("bPlay").textContent="▶ Play";
+  }
+  function play(){
+    if(timer)return;
+    if(step>=moves.length){step=0;render();}
+    $("bPlay").textContent="⏸ Pause";
+    const loop=()=>{
+      if(!timer)return;
+      if(step>=moves.length){stop();return;}
+      advance(()=>{if(timer)timer=setTimeout(loop,speed);});
+    };
+    timer=setTimeout(loop,speed);
+  }
+  function next(){advance();}
+  function prev(){if(step>0){step--;render();}}
+
+  $("bPlay").onclick=()=>{timer?stop():play();};
+  $("bStop").onclick=stop;
+  $("bNext").onclick=()=>{stop();next();};
+  $("bPrev").onclick=()=>{stop();prev();};
+  $("bReset").onclick=()=>{stop();step=0;render();};
+  $("slider").oninput=function(){stop();step=parseInt(this.value);render();};
+  $("speed").oninput=function(){
+    const v=parseInt(this.value);
+    speed=speedMap[v]||700;
+    $("speedVal").textContent=speedLabel[v]||"กลาง";
+  };
+  $("bFlip").onclick=()=>{blackBottom=!blackBottom;drawBoard();render();};
+  $("bArr").onclick=function(){showArrows=!showArrows;this.classList.toggle("on",showArrows);drawOverlay();};
+  $("bPv").onclick=function(){
+    previewOn=!previewOn;
+    this.classList.toggle("on",previewOn);
+    this.textContent=previewOn?"👁 ตาเทพ":"👁 ซ่อน";
+    $("pvCtl").style.display=previewOn?"inline-flex":"none";
+    drawOverlay();
+  };
+  function setPv(d){
+    previewSteps=Math.min(8,Math.max(1,previewSteps+d));
+    $("pvN").textContent=previewSteps;
+    drawOverlay();
+  }
+  $("pvM").onclick=()=>setPv(-1);
+  $("pvP").onclick=()=>setPv(1);
+  function setDarkLabel(){
+    $("bDark").textContent=document.body.classList.contains("dark")?"☀️ กลางวัน":"🌙 กลางคืน";
+  }
+  $("bDark").onclick=()=>{document.body.classList.toggle("dark");setDarkLabel();};
+  document.addEventListener("keydown",e=>{
+    if(e.key==="ArrowRight"){stop();next();}
+    else if(e.key==="ArrowLeft"){stop();prev();}
+    else if(e.key===" "){e.preventDefault();timer?stop():play();}
+  });
+  document.addEventListener("dblclick",e=>e.preventDefault());
+  window.addEventListener("resize",resize);
+
+  setDarkLabel();
+  drawBoard();
+  resize();
+})(JSON.parse(document.getElementById("hosData").textContent));
+</script>
+</body>
+</html>
